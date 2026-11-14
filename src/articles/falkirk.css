@@ -1,0 +1,23 @@
+.falkirk-story p{font:16px/1.75 Arial,Helvetica,sans-serif}
+.falkirk-story h2{font:normal clamp(26px,3vw,31px)/1.2 Georgia,'Times New Roman',serif;margin:48px 0 24px}
+.falkirk-story figure{width:600px;max-width:100%;margin:28px auto 32px;break-inside:avoid}
+.falkirk-story figure img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;object-position:50% 50%;border-radius:2px}
+.falkirk-story .wheel-photo{margin-top:0}
+.falkirk-story .wheel-photo img{object-position:50% 28%}
+.falkirk-story .holly img{object-position:50% 58%}
+.falkirk-story .rob img{object-position:50% 20%}
+.falkirk-story .galley img{object-position:50% 36%;filter:brightness(1.10)}
+.falkirk-story .lock img{object-position:50% 27%;filter:brightness(1.10)}
+.falkirk-story .tunnel img{object-position:50% 40%;filter:brightness(1.13)}
+.falkirk-story .brenda img{object-position:50% 29%;filter:brightness(1.04)}
+.falkirk-story .palace img{filter:brightness(1.06)}
+.falkirk-story figcaption{font:13px/1.55 Arial,Helvetica,sans-serif;color:var(--muted);text-align:center;margin-top:10px}
+.falkirk-story .photo-credit{display:block;font-size:12px;margin-top:4px}
+.falkirk-story .source{font-size:13px;overflow-wrap:anywhere}
+.falkirk-story .end-note{font-size:13px;color:var(--muted);margin-top:38px;padding-top:20px;border-top:1px solid #dddcd4}
+.falkirk-story-links{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-top:32px;padding-top:24px;border-top:1px solid #dddcd4;font-size:13px}
+.falkirk-card{margin-bottom:35px;align-items:center}
+.falkirk-card>img{height:auto;aspect-ratio:4/3;object-position:50% 28%}
+.scotland-card{margin-top:35px}
+.scotland-card>img{object-position:50% 50%}
+@media(max-width:600px){.falkirk-story figure{width:100%}.falkirk-story h2{margin-top:38px}.falkirk-card h3{font-size:29px}}

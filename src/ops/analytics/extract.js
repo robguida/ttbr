@@ -15,6 +15,8 @@ const PAGES = {
   epcot: 'EPCOT: Where Our Appetite for Travel May Have Begun',
   norway: 'Norway: fjords, Oslo, Bergen, and Nigardsbreen', gallery: 'Gallery', about: 'About',
   contact: 'Contact', credits: 'Photo credits', 'ten-suitcases': 'Ten suitcases and a new beginning',
+  'falkirk-wheel': 'Our Falkirk Wheel Narrowboat Adventure: The Clampetts Visit Scotland',
+  scotland: 'Scotland: Falkirk, the Union Canal, and Linlithgow',
   'not-found': 'Page not found'
 };
 
