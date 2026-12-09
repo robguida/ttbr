@@ -2,6 +2,7 @@
 # Pull private GoAccess visit reports for travelthebackroads.com to Rob's PC.
 # Run from Git Bash with W: mounted, from the repo folder:
 #   bash src/ops/analytics/pull-report.sh
+#   bash src/ops/analytics/pull-report.sh --to-midnight   (leave out today's part-day; reports end at the box's last midnight)
 # Totals only: IPs shortened, hosts / remote-user / referrer-URL / keyphrase / UTM panels off,
 # crawlers ignored, no query strings. Never web-served; nothing saved on the box
 # (GoAccess reads stdin, writes HTML to stdout, no --persist).
@@ -14,6 +15,12 @@
 # --unknowns-as-crawlers are added only if the box's GoAccess lists them in --help,
 # so an older GoAccess just runs without them.
 set -euo pipefail
+CUT=0
+case "${1:-}" in
+  "") ;;
+  --to-midnight) CUT=1 ;;
+  *) echo "Usage: bash src/ops/analytics/pull-report.sh [--to-midnight]" >&2; exit 2 ;;
+esac
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CONF="$ROOT/analytics/webbox.env"
 if [ ! -f "$CONF" ]; then
@@ -38,6 +45,14 @@ trap 'rm -f "$OUT_DIR"/*.part' EXIT
 READERS_RE='"GET /v/[a-z0-9-]+\.gif(\?[^" ]*)? HTTP/[0-9.]+" (200|304) '
 APPJS_RE='"GET /app\.js(\?[^" ]*)? HTTP/[0-9.]+" 200 '
 
+# Cutoff (only with --to-midnight): the box drops log lines stamped with its own current date.
+# tests/report-cutoff.test.js reads CUTOFF_FMT to build the same "[DD/Mon/YYYY:" needle.
+CUTOFF_FMT='+%d/%b/%Y'
+CUT_STAGE=''
+if [ "$CUT" = 1 ]; then
+  CUT_STAGE=" | grep -vF \"[\$(LC_ALL=C date $CUTOFF_FMT):\""
+fi
+
 # pull <name> <title> [regex]  -> analytics/reports/ttbr-<name>-<date>.html
 pull() {
   local name="$1" title="$2" re="${3:-}" out="$OUT_DIR/ttbr-$1-$DAY.html"
@@ -48,7 +63,7 @@ pull() {
     "RE=$q; GA=/usr/local/bin/goaccess; HELP=\$(\$GA --help 2>&1); X=''
      case \"\$HELP\" in *--ignore-status*) X=\"\$X --ignore-status=301\";; esac
      case \"\$HELP\" in *--unknowns-as-crawlers*) X=\"\$X --unknowns-as-crawlers\";; esac
-     sudo sh -c 'cd /var/log/httpd/sites/travelthebackroads.com && zcat -f access.log-* access.log' \
+     sudo sh -c 'cd /var/log/httpd/sites/travelthebackroads.com && zcat -f access.log-* access.log'${CUT_STAGE} \
        | if [ -n \"\$RE\" ]; then grep -E \"\$RE\"; else cat; fi \
        | \$GA - --no-global-config --log-format=COMBINED \$X \
            --anonymize-ip --ignore-crawlers --no-query-string \
