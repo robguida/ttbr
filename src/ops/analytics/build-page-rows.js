@@ -29,6 +29,9 @@
 //   - Browsers and operating systems: family plus at most a major version. Rows that become equal are added together.
 //   - Loops over reports, seeds and datasets continue past one bad item and report what failed.
 //   - Writes are staged to .part files, then renamed. One .bak of the history file.
+//   - A rebuild never merges the old history back in. If the old history has days the rebuilt one lacks, a manifest
+//     warning gives the count and the old file is copied to <history>.pre-rebuild (or .pre-rebuild-<today>[-n] when
+//     that name is taken); the weekly .bak never overwrites it. No copy on a dry run.
 // Exit: 0 built . 1 failed (nothing in --out changed, history unchanged; except when a rename fails partway: the
 // message then names the files already replaced).
 'use strict';
@@ -56,8 +59,11 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const sortKeys = m => { const o = {}; for (const k of Object.keys(m).sort()) o[k] = m[k]; return o; };
 
 // ---------- address-like text check (totals only) ----------
+// IPv4: four 1-3 digit parts with no digit right before or after. Letters and "_" around it do not hide it
+// (a "\b" edge would let "a192.168.1.10z" or "x1.2.3.4_" through).
+const IPV4 = /(?<![0-9])\d{1,3}(?:\.\d{1,3}){3}(?![0-9])/;
 const ADDRESS_RES = [
-  /\b\d{1,3}(?:\.\d{1,3}){3}\b/,                                                // IPv4
+  IPV4,                                                                         // IPv4
   /(?:^|[^0-9A-Za-z])(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{0,4}(?![0-9A-Za-z])/i,   // IPv6
   /::/,                                                                         // IPv6 shorthand
   /@/,                                                                          // an e-mail address
@@ -91,7 +97,7 @@ function pageLeak(fileId, v, key) {
   return false;
 }
 // Anything echoed from outside (an error text) is cut short and masked (addresses and file paths).
-const safe = s => String(s).split('\n')[0].slice(0, 160).replace(/\d{1,3}(?:\.\d{1,3}){3}/g, '[address]')
+const safe = s => String(s).split('\n')[0].slice(0, 160).replace(new RegExp(IPV4.source, 'g'), '[address]')
   .replace(/[A-Za-z]:[\\/][^\s'"]*/g, '[path]').replace(/(?<=^|[\s'"(])\/(?:[\w.-]+\/)+[\w.-]*/g, '[path]');
 const mask = s => safe(s).replace(/"[^"]*"?/g, '"[text]"').replace(/'[^']*'?/g, "'[text]'")
   .replace(HOST_RE, (m, h, tld) => (FILE_EXT.has(tld.toLowerCase()) ? m : m.replace(h, '[host]')));
@@ -144,7 +150,7 @@ const SERIES = {
 };
 // rows = [{day, ...}]; win = {start, end} (the report's log window). Value rules, in one place:
 //   - a report's middle days: the newer value wins;
-//   - a report's first and last day (only partly seen): the larger value is kept;
+//   - a report's first and last day (only partly seen), and any row outside its window: the larger value is kept;
 //   - a null never overwrites a number; a number replaces a null;
 //   - a day no report covered is never added. A bad row is skipped; the number skipped is returned.
 function mergeSeries(kind, map, rows, win) {
@@ -155,7 +161,7 @@ function mergeSeries(kind, map, rows, win) {
     if (!r || !realDay(r.day) || !S.valid(r)) { skipped++; continue; }
     const d = r.day;
     const nv = S.cell(r);
-    const edge = d === win.start || d >= win.end;
+    const edge = d <= win.start || d >= win.end;
     const old = next[d];
     if (!old) { next[d] = S.bare(nv); continue; }
     if (S.isNull(nv)) next[d] = S.bare(old);
@@ -381,6 +387,15 @@ function parseArgs(argv) {
   return a;
 }
 
+// The name for the kept pre-rebuild copy: ".pre-rebuild", or, when that is taken, ".pre-rebuild-<today>" and then
+// ".pre-rebuild-<today>-2", "-3", ... An existing copy is never overwritten.
+function preRebuildSuffix(historyFile, today) {
+  if (!fs.existsSync(historyFile + '.pre-rebuild')) return '.pre-rebuild';
+  let s = '.pre-rebuild-' + today;
+  for (let n = 2; fs.existsSync(historyFile + s); n++) s = '.pre-rebuild-' + today + '-' + n;
+  return s;
+}
+
 // ---------- staged writes ----------
 function stageAll(files) {
   const staged = [];
@@ -462,6 +477,18 @@ function main(argv) {
   if (olderPullDay) warnings.push(olderPullDay + ' older report(s) end on the day they were pulled; that last day was treated as partly counted');
   if (olderGuessed) warnings.push(olderGuessed + ' older report(s) had no log window; their first and last days were treated as partial');
   if (olderNoReaders) warnings.push(olderNoReaders + ' older report(s) had a missing or unreadable readers or app.js part; their readers rows were not used');
+  // A rebuild starts from the seeds and the reports on disk only. Days the old history has that the rebuilt one lacks
+  // are not merged back in; they are counted, and the old file is kept as a copy the weekly .bak never overwrites.
+  let preRebuild = null;
+  if (a.rebuild && prior) {
+    const lost = k => Object.keys(prior[k]).filter(d => !(d in hist[k])).length;
+    const lostDays = lost('days'), lostReaders = lost('readers');
+    if (lostDays || lostReaders) {
+      preRebuild = preRebuildSuffix(historyFile, a.today);
+      warnings.push('rebuild: ' + lostDays + ' day(s) and ' + lostReaders + ' readers day(s) in the old history are not in the rebuilt one; '
+        + 'the old history is kept beside it with ' + preRebuild + ' added to its name (not on a dry run)');
+    }
+  }
   const dsets = buildDatasets(newestEx, hist, warnings);
 
   // final self-check, part 1 (loop rule): a page dataset with leaky text is not written; the others still are.
@@ -506,6 +533,7 @@ function main(argv) {
   const staged = stageAll(files);
   const replacedNow = [];
   try {
+    if (preRebuild) fs.copyFileSync(historyFile, historyFile + preRebuild, fs.constants.COPYFILE_EXCL);   // never overwrites an older copy
     if (fs.existsSync(historyFile) && (!a.rebuild || prior)) fs.copyFileSync(historyFile, historyFile + '.bak');
     else if (rejected && fs.existsSync(historyFile)) fs.copyFileSync(historyFile, historyFile + '.rejected');
     for (const f of staged) { fs.renameSync(f + '.part', f); replacedNow.push(path.basename(f)); }

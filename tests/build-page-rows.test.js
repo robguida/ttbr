@@ -125,6 +125,12 @@ test('a part-seen edge day keeps the larger number, and a later report covering 
   assert.ok(Object.values(h.days).every(c => !('partial' in c)));
 });
 
+test('a row before the report window start is treated as an edge: the larger number is kept', () => {
+  const hist = { version: 1, site: 'travelthebackroads.com', days: { '2026-10-30': { visitors: 50 } }, readers: {} };
+  const h = B.mergeDays(hist, [{ day: '2026-10-30', visitors: 20 }], { start: '2026-11-01', end: '2026-11-07' });
+  assert.strictEqual(h.days['2026-10-30'].visitors, 50);
+});
+
 test('a day no report covered stays missing (a gap is never invented)', t => {
   const p = paths(tmp(t));
   writeSet(p.rep, '2026-11-08', { days: range('2026-11-01', '2026-11-05', () => 10), ping: range('2026-11-02', '2026-11-05', () => 1), appjs: range('2026-11-01', '2026-11-05', () => 1) });
@@ -272,6 +278,65 @@ test('--dry-run writes nothing, not even on a rebuild, and prints the manifest',
   assert.ok(!fs.existsSync(p.hist + '.bak'));
 });
 
+// Adds a day (and a readers day) that no report or seed covers to an existing history file.
+function addOrphanDay(file) {
+  const h = JSON.parse(fs.readFileSync(file, 'utf8'));
+  h.days['2025-01-01'] = { visitors: 9 };
+  h.readers['2025-01-01'] = { low: 1, high: 2, source: 'backfill' };
+  fs.writeFileSync(file, JSON.stringify(h, null, 1) + '\n');
+}
+const LOST = /^rebuild: 1 day\(s\) and 1 readers day\(s\) in the old history are not in the rebuilt one; the old history is kept beside it with \.pre-rebuild added to its name/;
+
+test('a rebuild that drops days the old history has: a warning with the count, and the old history kept as .pre-rebuild', t => {
+  const p = paths(tmp(t));
+  scenario(p);
+  assert.strictEqual(run(opts(p, ['--today', '2026-11-16', '--rebuild-history'])).status, 0);
+  addOrphanDay(p.hist);
+  const old = fs.readFileSync(p.hist, 'utf8');
+  const r = run(opts(p, ['--today', '2026-11-16', '--rebuild-history']));
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.strictEqual(r.manifest.warnings.filter(w => LOST.test(w)).length, 1);
+  assert.strictEqual(fs.readFileSync(p.hist + '.pre-rebuild', 'utf8'), old);                       // a byte copy of the old file
+  assert.strictEqual(rd(path.dirname(p.hist), 'hist.json.pre-rebuild').days['2025-01-01'].visitors, 9);
+  assert.ok(!('2025-01-01' in rd(path.dirname(p.hist), 'hist.json').days));                        // not merged back in
+  // a weekly run (it rewrites .bak) leaves the .pre-rebuild copy alone
+  writeSet(p.rep, '2026-11-22', { days: range('2026-11-12', '2026-11-21', () => 200), ping: range('2026-11-12', '2026-11-21', () => 1), appjs: range('2026-11-12', '2026-11-21', () => 2) });
+  assert.strictEqual(run(opts(p, ['--today', '2026-11-23'])).status, 0);
+  assert.strictEqual(fs.readFileSync(p.hist + '.pre-rebuild', 'utf8'), old);
+  // a second lossy rebuild never overwrites the first copy; it takes a dated name
+  addOrphanDay(p.hist);
+  const old2 = fs.readFileSync(p.hist, 'utf8');
+  const r2 = run(opts(p, ['--today', '2026-11-23', '--rebuild-history']));
+  assert.strictEqual(r2.status, 0, r2.stderr);
+  assert.ok(r2.manifest.warnings.some(w => /kept beside it with \.pre-rebuild-2026-11-23 added to its name/.test(w)));
+  assert.strictEqual(fs.readFileSync(p.hist + '.pre-rebuild', 'utf8'), old);
+  assert.strictEqual(fs.readFileSync(p.hist + '.pre-rebuild-2026-11-23', 'utf8'), old2);
+});
+
+test('a rebuild that drops nothing: no warning and no .pre-rebuild copy', t => {
+  const p = paths(tmp(t));
+  scenario(p);
+  assert.strictEqual(run(opts(p, ['--today', '2026-11-16', '--rebuild-history'])).status, 0);
+  const r = run(opts(p, ['--today', '2026-11-16', '--rebuild-history']));
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(!r.manifest.warnings.some(w => /^rebuild: /.test(w)));
+  assert.ok(fs.readdirSync(path.dirname(p.hist)).every(n => !n.includes('.pre-rebuild')));
+});
+
+test('a lossy rebuild on a dry run: the warning, but no copy and nothing written', t => {
+  const p = paths(tmp(t));
+  scenario(p);
+  assert.strictEqual(run(opts(p, ['--today', '2026-11-16', '--rebuild-history'])).status, 0);
+  addOrphanDay(p.hist);
+  const old = fs.readFileSync(p.hist, 'utf8');
+  const r = run(opts(p, ['--today', '2026-11-16', '--rebuild-history', '--dry-run']));
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.match(r.stdout, /DRY RUN/);
+  assert.strictEqual(r.manifest.warnings.filter(w => LOST.test(w)).length, 1);
+  assert.ok(fs.readdirSync(path.dirname(p.hist)).every(n => !n.includes('.pre-rebuild')));
+  assert.strictEqual(fs.readFileSync(p.hist, 'utf8'), old);
+});
+
 test('manifest shape and output row shapes', t => {
   const p = paths(tmp(t));
   scenario(p);
@@ -318,11 +383,12 @@ test('browser and system names are cut to family plus major version, and equal r
 
 test('the final check refuses "@", "://", addresses and browser strings', () => {
   for (const bad of ['a@b', 'bob@example.org', 'http://x', 'https://example.org/a', '192.0.2.5', '2001:db8::1', 'fe80:0:0:0:1:2:3:4',
-    'Mozilla/5.0 (Windows NT 10.0)', 'AppleWebKit/537', '/var/log/httpd/access.log']) {
+    'Mozilla/5.0 (Windows NT 10.0)', 'AppleWebKit/537', '/var/log/httpd/access.log',
+    'a192.168.1.10z.example.com', 'x1.2.3.4_.evil.com']) {                  // an address joined to a letter or "_"
     assert.ok(B.addressLike(bad), bad);
     assert.ok(B.pageLeak('browsers', [{ name: bad, visitors: 1 }], ''), bad);
   }
-  for (const ok of ['Chrome 120', 'Windows 10', 'Others', 'Norway: fjords, Oslo, Bergen']) assert.ok(!B.pageLeak('browsers', [{ name: ok, visitors: 1 }], ''), ok);
+  for (const ok of ['Chrome 120', 'Windows 10', 'Others', 'Norway: fjords, Oslo, Bergen', 'Safari 17.2.1', 'Chrome 120.0.6099']) assert.ok(!B.pageLeak('browsers', [{ name: ok, visitors: 1 }], ''), ok);
   // host names show only where the page already shows them
   assert.ok(!B.pageLeak('referrers', [{ site: 'www.google.com', visitors: 1 }], ''));
   assert.ok(B.pageLeak('browsers', [{ name: 'www.google.com', visitors: 1 }], ''));
