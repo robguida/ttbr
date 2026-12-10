@@ -2,23 +2,29 @@
 // Usage: node src/ops/analytics/extract.js <report.html> <outdir> [readers.html] [appjs.html]
 // Counts only exact /v/<slug>.gif tracking hits (GoAccess files them under
 // static_requests or requests). Output holds no IPs, user agents, full referrer URLs or raw lines.
+// top-pages.json lists EVERY page and story from the site's own list in src/app.js, zeros included,
+// most views first. "Page not found" is added only when it has hits.
 // The readers report (ping lines only) and the app.js report (visitors who got app.js with a 200)
 // are optional; if not given, the sibling files ttbr-readers-<date>.html / ttbr-appjs-<date>.html
 // next to the main report are used when they exist.
 const fs = require('fs');
 const path = require('path');
 
-const PAGES = {
-  home: 'Home', blog: 'Blog', 'tsa-precheck': 'TSA PreCheck: Less Unpacking, More Sanity',
-  purpose: 'Travel with a Purpose', destinations: 'Destinations', albania: 'Albania',
-  'longwood-gardens': 'Longwood Gardens: My Happy Place, in Every Season',
-  epcot: 'EPCOT: Where Our Appetite for Travel May Have Begun',
-  norway: 'Norway: fjords, Oslo, Bergen, and Nigardsbreen', gallery: 'Gallery', about: 'About',
-  contact: 'Contact', credits: 'Photo credits', 'ten-suitcases': 'Ten suitcases and a new beginning',
-  'falkirk-wheel': 'Our Falkirk Wheel Narrowboat Adventure: The Clampetts Visit Scotland',
-  scotland: 'Scotland: Falkirk, the Union Canal, and Linlithgow',
-  'not-found': 'Page not found'
-};
+// The page list is read from the site's own `titles` list in src/app.js, so a new story shows up with
+// no edit here. Each entry is [slug, title], in the site's own order (same slug rule as countVisit).
+const APP_JS = path.join(__dirname, '..', '..', 'app.js');
+const NOT_FOUND = ['not-found', 'Page not found'];
+function loadPageList(file = APP_JS) {
+  const src = fs.readFileSync(file, 'utf8');
+  const m = /const titles = \{([\s\S]*?)\n\};/.exec(src);
+  if (!m) throw new Error('titles list not found in app.js');
+  const list = [];
+  const re = /'(\/[a-z0-9-]*)'\s*:\s*'((?:[^'\\]|\\.)*)'/g;
+  let e;
+  while ((e = re.exec(m[1]))) list.push([e[1].slice(1) || 'home', e[2].replace(/\\(.)/g, '$1')]);
+  if (!list.length) throw new Error('titles list is empty');
+  return list;
+}
 
 // Pings (/v/<slug>.gif) went live on this day; earlier days use the app.js backfill.
 const PING_START = '2026-11-02';
@@ -57,9 +63,9 @@ function parseJsonData(html) {
 }
 
 const num = v => (v && typeof v === 'object' ? v.count : v) || 0;
-const pageForPath = p => {
+const slugForPath = p => {
   const m = /^\/v\/([a-z0-9-]+)\.gif$/.exec(p);
-  return m && Object.prototype.hasOwnProperty.call(PAGES, m[1]) ? PAGES[m[1]] : null;
+  return m ? m[1] : null;
 };
 const isDomain = s => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(s);
 const dayOf = d => {
@@ -98,18 +104,35 @@ function extract(data, extra = {}) {
     .sort((a, b) => a.day.localeCompare(b.day));
   const visitorDays = days.reduce((n, d) => n + d.visitors, 0);
 
-  const totals = {};
+  // Page list: the site's own list (or one injected by a test). If it cannot be read, fall back to
+  // rows for pinged slugs only, titled by the slug, and say so in failures.
+  let list = extra.pageList;
+  if (!list) {
+    try { list = loadPageList(extra.pageFile); } catch (e) { list = []; failures.push('page list could not be read from the site; showing only pages with views'); }
+  }
+  list = list.filter(([slug]) => slug !== NOT_FOUND[0]);
+  const totals = new Map(list.map(([slug, title]) => [slug, { page: title, visitors: 0, views: 0 }]));
+  const order = new Map(list.map(([slug], i) => [slug, i]));
   for (const panel of ['static_requests', 'requests']) {
     rows(panel, it => {
-      const name = pageForPath(String(it.data).split('?')[0]);
-      if (!name) return null;
-      totals[name] = totals[name] || { page: name, visitors: 0, views: 0 };
-      totals[name].visitors += num(it.visitors);
-      totals[name].views += num(it.hits);
+      const slug = slugForPath(String(it.data).split('?')[0]);
+      if (!slug) return null;
+      if (!totals.has(slug)) {
+        if (slug !== NOT_FOUND[0] && list.length) return null; // not a page on the site: ignore
+        totals.set(slug, { page: slug === NOT_FOUND[0] ? NOT_FOUND[1] : slug, visitors: 0, views: 0 });
+        order.set(slug, 1e6);
+      }
+      const t = totals.get(slug);
+      t.visitors += num(it.visitors);
+      t.views += num(it.hits);
       return true;
     });
   }
-  const pages = Object.values(totals).sort((a, b) => b.views - a.views);
+  // The "Page not found" row only shows when it has hits; it is not a real page.
+  if (totals.has(NOT_FOUND[0]) && !totals.get(NOT_FOUND[0]).views) totals.delete(NOT_FOUND[0]);
+  const pages = [...totals.entries()]
+    .sort(([sa, x], [sb, y]) => y.views - x.views || y.visitors - x.visitors || order.get(sa) - order.get(sb))
+    .map(([, t]) => t);
 
   const referrers = rows('referring_sites', it => {
     const s = String(it.data).toLowerCase();
@@ -195,7 +218,7 @@ function assertNoLeaks(files) {
   if (LEAK.test(all)) throw new Error('output failed the leak check');
 }
 
-module.exports = { extract, parseJsonData, assertNoLeaks };
+module.exports = { extract, parseJsonData, assertNoLeaks, loadPageList };
 
 if (require.main === module) {
   const [, , src, out, readersArg, appjsArg] = process.argv;
