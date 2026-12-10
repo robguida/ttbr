@@ -1,0 +1,2 @@
+# Shell scripts run under bash and break with CRLF line endings. Keep them LF on every checkout.
+*.sh text eol=lf
