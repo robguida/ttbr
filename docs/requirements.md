@@ -28,6 +28,10 @@ The site tells robots who is welcome through `robots.txt`.
 - The visit report lists every page and every story on the site, with its visitors and views, most-viewed first. A page or story nobody opened shows 0; it is never left off. (Decided by Rob, 2026-12-09: "I need every page and article to be displayed on the report. We need to see which articles/postings are getting views.")
 - The list comes from the site's own page list, so a new story appears on the report by itself once it is on the site.
 - Plain fact: the server keeps about two weeks of visit logs, so a report covers only the last two weeks unless older weeks were saved by an earlier refresh.
+- A weekly script (`src/ops/analytics/build-page-rows.js`) turns each pull into the small lists the private visits page reads (days, readers, pages, referrers, browsers, systems, window, sources, missing files). It adds each week to a kept day-by-day record, so older days stay on the page after the server drops its logs.
+- That record keeps every day; nothing is pruned. A day the server no longer had when a pull ran stays missing; it is never made up. The first and last day of a pull are only partly seen, so the larger number is kept for those.
+- The script writes totals only: no addresses, no browser strings, no full links. It refuses to write a list that holds any, and says which list it left out. It runs on this computer, never on the server.
+- The weekly pull uses `src/ops/analytics/pull-report-weekly.sh`, which is the normal pull stopped at the server's last midnight, so a part-finished day is not counted.
 
 ## Open questions
 
