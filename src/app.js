@@ -5,7 +5,7 @@ const yt = 'https://www.youtube.com/@travelthebackroads';
 const brendaUrl = 'https://bguida.dreamvacations.com/home-page';
 // The six travel stories that end with the Book with Brenda card (not Travel with a Purpose).
 const storyRoutes = ['/ten-suitcases', '/falkirk-wheel', '/tsa-precheck', '/longwood-gardens', '/epcot', '/norway'];
-const brendaCard = () => `<section class="wrap"><aside class="brenda-card" aria-labelledby="brenda-card-title"><img src="assets/brenda-headshot.jpg" alt="Brenda Guida" width="400" height="400" loading="lazy" decoding="async"><div><span class="meta">BOOK WITH BRENDA</span><h2 id="brenda-card-title">Let Brenda plan your next trip</h2><p>Brenda is an independent travel advisor with Dream Vacations.</p><a class="button" href="${brendaUrl}" target="_blank" rel="noopener">BOOK WITH BRENDA ↗</a></div></aside></section>`;
+const brendaCard = () => `<section class="wrap"><aside class="brenda-card" aria-labelledby="brenda-card-title"><img src="assets/brenda-dreamvacations.jpg" alt="Brenda Guida" width="350" height="350" loading="lazy" decoding="async"><div><span class="meta">BOOK WITH BRENDA</span><h2 id="brenda-card-title">Let Brenda plan your next trip*</h2><a class="button" href="${brendaUrl}" target="_blank" rel="noopener">BOOK WITH BRENDA ↗</a></div></aside></section>`;
 const intro = (label, title, description = '') => `<section class="page-top"><div class="wrap"><p class="eyebrow">${label}</p><h1>${title}</h1>${description ? `<p>${description}</p>` : ''}</div></section>`;
 const sarandePhotos = [{
     "src": "assets/sarande.jpg",
