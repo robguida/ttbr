@@ -2,6 +2,10 @@ const main = document.getElementById('main');
 document.querySelector(".skip")?.addEventListener("click", e => { e.preventDefault(); main.focus(); });
 const fb = 'https://www.facebook.com/profile.php?id=100094159502968';
 const yt = 'https://www.youtube.com/@travelthebackroads';
+const brendaUrl = 'https://bguida.dreamvacations.com/home-page';
+// The six travel stories that end with the Book with Brenda card (not Travel with a Purpose).
+const storyRoutes = ['/ten-suitcases', '/falkirk-wheel', '/tsa-precheck', '/longwood-gardens', '/epcot', '/norway'];
+const brendaCard = () => `<section class="wrap"><aside class="brenda-card" aria-labelledby="brenda-card-title"><img src="assets/brenda-headshot.jpg" alt="Brenda Guida" width="400" height="400" loading="lazy" decoding="async"><div><span class="meta">BOOK WITH BRENDA</span><h2 id="brenda-card-title">Let Brenda plan your next trip</h2><p>Brenda is an independent travel advisor with Dream Vacations.</p><a class="button" href="${brendaUrl}" target="_blank" rel="noopener">BOOK WITH BRENDA ↗</a></div></aside></section>`;
 const intro = (label, title, description = '') => `<section class="page-top"><div class="wrap"><p class="eyebrow">${label}</p><h1>${title}</h1>${description ? `<p>${description}</p>` : ''}</div></section>`;
 const sarandePhotos = [{
     "src": "assets/sarande.jpg",
@@ -63,6 +67,7 @@ const titles = {
 function render() {
     let route = location.hash.slice(1) || '/';
     main.innerHTML = Object.prototype.hasOwnProperty.call(pages, route) ? pages[route]() : intro('A SMALL DETOUR', 'This road doesn’t lead anywhere yet.') + '<div class="wrap section"><a class="button" href="#/">BACK HOME →</a></div>';
+    if (storyRoutes.includes(route)) main.insertAdjacentHTML('beforeend', brendaCard());
     document.title = (Object.prototype.hasOwnProperty.call(titles, route) ? titles[route] : 'Page not found') + ' | Travel the Back Roads';
     document.querySelectorAll('nav a').forEach(a => {
         let r = a.hash.slice(1);
@@ -132,6 +137,15 @@ document.querySelector('.search-toggle').addEventListener('click', () => {
     query.focus()
 });
 query.addEventListener('input', searchNow);
+
+// "Get in touch" pop-up with Brenda's number. Esc and the close button close it; focus goes back to the trigger.
+const callBrenda = document.getElementById('call-brenda');
+const getInTouch = document.querySelector('.get-in-touch');
+getInTouch.addEventListener('click', () => callBrenda.showModal());
+callBrenda.addEventListener('close', () => getInTouch.focus());
+
+// Close the photo lightbox when its credits link is followed (was an inline onclick, which the CSP blocks).
+document.querySelector('.lightbox-credits').addEventListener('click', () => document.getElementById('lightbox').close());
 document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
         e.preventDefault();

@@ -132,3 +132,142 @@ nav a {
         gap: 6px
     }
 }
+
+/* Book with Brenda: header button (inside the nav, so phones get it in the slide-out menu). */
+nav a.brenda-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 14px 4px 4px;
+    border: 1px solid #bbcbd1;
+    border-radius: 999px;
+    color: var(--blue);
+    background: var(--sky)
+}
+
+nav a.brenda-cta:hover {
+    background: #fff6d6;
+    border-color: var(--yellow)
+}
+
+.brenda-cta img {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0
+}
+
+/* Story-end card on the travel stories. */
+.brenda-card {
+    max-width: 760px;
+    margin: 0 auto 60px;
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    padding: 24px 28px;
+    background: var(--paper);
+    border-top: 3px solid var(--yellow)
+}
+
+.brenda-card img {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0
+}
+
+.brenda-card h2 {
+    font: 24px/1.3 Georgia, serif;
+    margin: 4px 0 6px
+}
+
+.brenda-card p {
+    margin: 0 0 12px
+}
+
+/* Footer: social icons, Brenda disclosure, and the call pop-up trigger. */
+.foot-top .social {
+    display: flex;
+    gap: 16px
+}
+
+.foot-top .social a {
+    display: inline-flex;
+    padding: 4px
+}
+
+.get-in-touch {
+    border: 0;
+    background: none;
+    color: inherit;
+    padding: 0;
+    font-size: 12px
+}
+
+.get-in-touch:hover {
+    color: #f1d263
+}
+
+.foot-disclosure {
+    max-width: 1150px;
+    margin: 0 auto 10px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #e8eef1
+}
+
+#call-brenda {
+    max-width: 460px;
+    text-align: center
+}
+
+#call-brenda h2 {
+    font: 32px/1.2 Georgia, serif;
+    margin: 0
+}
+
+#call-brenda .small {
+    margin: 18px 0 0;
+    line-height: 1.5
+}
+
+.call-number {
+    font: bold 34px/1.3 Arial, sans-serif;
+    color: var(--blue);
+    margin: 14px 0 20px;
+    letter-spacing: .5px
+}
+
+@media (max-width: 1100px) and (min-width: 951px) {
+    nav a.brenda-cta {
+        padding-right: 10px
+    }
+}
+
+@media (max-width: 950px) {
+    nav a.brenda-cta {
+        width: auto;
+        margin-top: 8px;
+        padding: 4px 16px 4px 4px
+    }
+}
+
+@media (max-width: 560px) {
+    .brenda-card {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 14px;
+        padding: 22px
+    }
+
+    .brenda-card img {
+        width: 72px;
+        height: 72px
+    }
+
+    .call-number {
+        font-size: 28px
+    }
+}
